@@ -61,7 +61,7 @@ export const AuthProvider = ({ children }) => {
     };
   }, []);
 
-  const applyBackendSession = ({ token, user: backendUser }) => {
+  const applyBackendSession = useCallback(({ token, user: backendUser }) => {
     sessionStorage.setItem("authToken", token);
     storeUserSession(backendUser.fullName || backendUser.email, backendUser.role);
     setUser({
@@ -74,9 +74,9 @@ export const AuthProvider = ({ children }) => {
       profilePicture: backendUser.profilePicture || null,
       program: backendUser.program || "",
     });
-  };
+  }, []);
 
-  const loginLocal = (email, password, selectedRole) => {
+  const loginLocal = useCallback((email, password, selectedRole) => {
     if (!email || !password) {
       setError("Please fill in all fields.");
       return false;
@@ -103,9 +103,9 @@ export const AuthProvider = ({ children }) => {
       twoFactorEnabled: false,
     });
     return true;
-  };
+  }, []);
 
-  const loginBackend = async (email, password, selectedRole) => {
+  const loginBackend = useCallback(async (email, password, selectedRole) => {
     try {
       const result = await api.login(email, password, selectedRole);
       
@@ -144,7 +144,7 @@ export const AuthProvider = ({ children }) => {
       setError(err.message);
       return false;
     }
-  };
+  }, [applyBackendSession]);
 
   const login = useCallback(async (email, password, selectedRole = "student") => {
     setError("");
@@ -152,7 +152,7 @@ export const AuthProvider = ({ children }) => {
       return loginBackend(email, password, selectedRole);
     }
     return loginLocal(email, password, selectedRole);
-  }, []);
+  }, [loginBackend, loginLocal]);
 
   const completeMfaLogin = useCallback(async (userId, code) => {
     try {
@@ -164,7 +164,7 @@ export const AuthProvider = ({ children }) => {
       setError(err.message);
       return false;
     }
-  }, []);
+  }, [applyBackendSession]);
 
   const cancelMfa = useCallback(() => setPendingMfa(null), []);
 
@@ -175,10 +175,8 @@ export const AuthProvider = ({ children }) => {
       lastName,
       email,
       studentId,
-      employeeId,
       year,
       yearLevel,
-      department,
       accessCode,
       password,
       confirmPassword,
@@ -243,7 +241,7 @@ export const AuthProvider = ({ children }) => {
       twoFactorEnabled: false,
     });
     return true;
-  }, []);
+  }, [applyBackendSession]);
 
   const logout = useCallback(async () => {
     if (isBackendAuthEnabled() && sessionStorage.getItem("authToken")) {

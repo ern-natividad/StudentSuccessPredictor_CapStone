@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import ModuleShell from "../../../components/Common/ModuleShell";
-import { useToast } from "../../../components/Common/Toast";
+import { useToast } from "../../../components/Common/useToast";
 import ListPagination from "../../../components/Common/ListPagination";
 import { useListPagination } from "../../../hooks/useListPagination";
 import { useRoleScopedStudents } from "../../../hooks/useRoleScopedStudents";
@@ -67,8 +67,36 @@ const AcademicPerformanceModule = () => {
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState("");
   const hasSyncedRef = useRef(false);
+  const forecastInputsRef = useRef(null);
 
-  const loadForecasts = async ({ sync = true, showLoader = true } = {}) => {
+  useEffect(() => {
+    forecastInputsRef.current = {
+      academicYear: filters.academicYear,
+      risk: filters.risk,
+      search,
+      isAdmin,
+      visibleStudentIds,
+      visibleStudents,
+    };
+  }, [
+    filters.academicYear,
+    filters.risk,
+    isAdmin,
+    search,
+    visibleStudentIds,
+    visibleStudents,
+  ]);
+
+  const loadForecasts = useCallback(async ({ sync = true, showLoader = true } = {}) => {
+    const {
+      academicYear,
+      risk,
+      search: searchValue,
+      isAdmin: isCurrentUserAdmin,
+      visibleStudentIds: currentVisibleStudentIds,
+      visibleStudents: currentVisibleStudents,
+    } = forecastInputsRef.current || {};
+
     if (!isBackendAuthEnabled()) {
       setError("Sign in with backend authentication to view academic performance forecasts.");
       setForecasts([]);
@@ -82,22 +110,22 @@ const AcademicPerformanceModule = () => {
 
     try {
       const result = await api.getAcademicPerformanceForecasts({
-        academicYear: filters.academicYear,
-        riskLevel: filters.risk === "All" ? "" : filters.risk,
-        search,
+        academicYear,
+        riskLevel: risk === "All" ? "" : risk,
+        search: searchValue,
         sync: sync ? "true" : "false",
       });
 
       const rows = result.forecasts || [];
-      const scopedRows = isAdmin
+      const scopedRows = isCurrentUserAdmin
         ? rows
         : rows.filter((row) =>
-            visibleStudentIds.has(
+            currentVisibleStudentIds.has(
               String(row.student_id || "").trim().toLowerCase(),
             ),
           );
       const studentsById = new Map(
-        visibleStudents.flatMap((student) => [
+        currentVisibleStudents.flatMap((student) => [
           [
             String(student.student_id || "").trim().toLowerCase(),
             student,
@@ -134,13 +162,14 @@ const AcademicPerformanceModule = () => {
       setLoading(false);
       setRefreshing(false);
     }
-  };
+  }, []);
 
   useEffect(() => {
     const shouldSync = !hasSyncedRef.current;
     if (shouldSync) hasSyncedRef.current = true;
     loadForecasts({ sync: shouldSync });
   }, [
+    loadForecasts,
     filters.academicYear,
     filters.risk,
     isAdmin,
@@ -154,7 +183,7 @@ const AcademicPerformanceModule = () => {
     }, 300);
 
     return () => clearTimeout(timeoutId);
-  }, [search, isAdmin, visibleStudentIds, visibleStudents]);
+  }, [loadForecasts, search, isAdmin, visibleStudentIds, visibleStudents]);
 
   const filteredStudents = useMemo(() => {
     return forecasts.filter(

@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import ModuleShell from "../../../components/Common/ModuleShell";
-import { useToast } from "../../../components/Common/Toast";
+import { useToast } from "../../../components/Common/useToast";
 import ListPagination from "../../../components/Common/ListPagination";
 import { useAuth } from "../../../hooks/useAuth";
 import { useListPagination } from "../../../hooks/useListPagination";
@@ -143,9 +143,8 @@ const CurriculumManager = () => {
   const activeProgramId =
     programs.find((row) => row.name === program)?.id || "";
 
-  const loadCurricula = async () => {
+  const loadCurricula = useCallback(async () => {
     try {
-      setLoading(true);
       const data = await getAllCurricula();
       setCurricula(data);
 
@@ -161,11 +160,18 @@ const CurriculumManager = () => {
     } finally {
       setLoading(false);
     }
-  };
+  }, [toast]);
 
   useEffect(() => {
-    loadCurricula();
-  }, []);
+    let active = true;
+    void Promise.resolve().then(() => {
+      if (active) return loadCurricula();
+      return undefined;
+    });
+    return () => {
+      active = false;
+    };
+  }, [loadCurricula]);
 
   useEffect(() => {
     let cancelled = false;
@@ -194,13 +200,13 @@ const CurriculumManager = () => {
 
   useEffect(() => {
     if (!program && programNames.length > 0) {
-      setProgram(programNames[0]);
+      void Promise.resolve().then(() => setProgram(programNames[0]));
     } else if (
       program &&
       programNames.length > 0 &&
       !programNames.includes(program)
     ) {
-      setProgram(programNames[0]);
+      void Promise.resolve().then(() => setProgram(programNames[0]));
     }
   }, [program, programNames]);
 

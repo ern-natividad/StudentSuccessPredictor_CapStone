@@ -40,7 +40,7 @@ const ResetPasswordPage = () => {
           setUserId(session.user.id);
           setSessionEmail(session.user.email || "");
         }
-      } catch (err) {
+      } catch {
         setError("An error occurred while validating your recovery session.");
       } finally {
         setVerifyingSession(false);

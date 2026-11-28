@@ -11,7 +11,7 @@ import {
 import { api } from "../../../services/api";
 import { getPublishedCurricula } from "../../../services/curriculumService";
 import { getUserDirectory } from "../../../services/userDirectory";
-import { useToast } from "../../../components/Common/Toast";
+import { useToast } from "../../../components/Common/useToast";
 import { normalizeSemesterCode } from "../../../utils/gradeSemesterUtils";
 import { findCourseMatches } from "../../../utils/courseImportUtils";
 import { normalizeGradeValue, remarksFromGrade } from "../../../utils/gradeValueUtils";

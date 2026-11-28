@@ -8,7 +8,7 @@ import {
   FiX,
 } from "react-icons/fi";
 import { api } from "../../../services/api";
-import { useToast } from "../../../components/Common/Toast";
+import { useToast } from "../../../components/Common/useToast";
 import styles from "../../../styles/Dashboard.module.css";
 import commonStyles from "../../../styles/Common.module.css";
 

@@ -1,4 +1,3 @@
-import React from "react";
 import dashboardStyles from "../../styles/Dashboard.module.css";
 import moduleStyles from "../../styles/Modules.module.css";
 

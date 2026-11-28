@@ -1,5 +1,4 @@
 import {
-  createContext,
   useState,
   useRef,
   useCallback,
@@ -21,8 +20,7 @@ import {
   isBackendAuthEnabled,
 } from "../services/api";
 import { supabase } from "../lib/supabaseClient";
-
-export const DashboardContext = createContext();
+import { DashboardContext } from "./DashboardContextValue";
 
 const getViewedAlertsKey = (userId) =>
   `hawkpredict-viewed-alerts:${userId || "guest"}`;
@@ -63,17 +61,37 @@ export const DashboardProvider = ({ children }) => {
   const [searchParams, setSearchParams] = useSearchParams();
   const defaultTab = user?.role === "student" ? "prediction" : "dashboard";
   const currentPage = searchParams.get("tab") || defaultTab;
+  const currentUserId = user?.id;
+  const currentUserIsAuthenticated = user?.isAuthenticated;
+  const currentUserRole = user?.role;
 
-  const [students, setStudents] = useState([]);
+  const [directoryStudents, setDirectoryStudents] = useState([]);
   const [sections, setSections] = useState([]);
-  const [staffMembers, setStaffMembers] = useState([]);
+  const [directoryStaffMembers, setDirectoryStaffMembers] = useState([]);
+  const [directoryOwnerId, setDirectoryOwnerId] = useState(null);
+  const students = useMemo(
+    () => (directoryOwnerId === currentUserId ? directoryStudents : []),
+    [currentUserId, directoryOwnerId, directoryStudents],
+  );
+  const staffMembers = useMemo(
+    () =>
+      directoryOwnerId === currentUserId ? directoryStaffMembers : [],
+    [currentUserId, directoryOwnerId, directoryStaffMembers],
+  );
   const [earlyAlertData, setEarlyAlertData] = useState({
     ownerId: null,
     records: [],
   });
   const [alertsError, setAlertsError] = useState("");
   const [adminNotifications, setAdminNotifications] = useState([]);
-  const [viewedAlertIds, setViewedAlertIds] = useState(() => new Set());
+  const [viewedAlertIdsByUserId, setViewedAlertIdsByUserId] = useState({});
+  const viewedAlertIds = useMemo(() => {
+    if (!currentUserId) return new Set();
+    return (
+      viewedAlertIdsByUserId[currentUserId] ||
+      loadViewedAlertIds(currentUserId)
+    );
+  }, [currentUserId, viewedAlertIdsByUserId]);
   const [alertsLoading, setAlertsLoading] = useState(false);
   const alertsRequestRef = useRef(null);
   const [directoryLoading, setDirectoryLoading] = useState(false);
@@ -85,14 +103,7 @@ export const DashboardProvider = ({ children }) => {
   }, []);
 
   useEffect(() => {
-    const canLoadRoleAccounts = user?.isAuthenticated;
-
-    if (!canLoadRoleAccounts) {
-      setStudents([]);
-      setStaffMembers([]);
-      setEarlyAlertData({ ownerId: null, records: [] });
-      return undefined;
-    }
+    if (!user?.isAuthenticated) return undefined;
 
     let isMounted = true;
 
@@ -179,13 +190,15 @@ export const DashboardProvider = ({ children }) => {
           return;
         }
 
-        setStudents(normalizedStudents);
-        setStaffMembers(normalizedStaffMembers);
+        setDirectoryStudents(normalizedStudents);
+        setDirectoryStaffMembers(normalizedStaffMembers);
+        setDirectoryOwnerId(user.id);
       } catch (error) {
         console.error("Failed to load role-based dashboard accounts:", error);
         if (isMounted) {
-          setStudents([]);
-          setStaffMembers([]);
+          setDirectoryStudents([]);
+          setDirectoryStaffMembers([]);
+          setDirectoryOwnerId(user.id);
           setDirectoryError("Unable to load the user directory from Supabase.");
         }
       } finally {
@@ -199,14 +212,6 @@ export const DashboardProvider = ({ children }) => {
       isMounted = false;
     };
   }, [directoryRefreshVersion, user?.id, user?.role, user?.isAuthenticated]);
-
-  useEffect(() => {
-    if (user?.id) {
-      setViewedAlertIds(loadViewedAlertIds(user.id));
-    } else {
-      setViewedAlertIds(new Set());
-    }
-  }, [user?.id]);
 
   const [notificationsPanelOpen, setNotificationsPanelOpen] = useState(false);
   const [studentFilter, setStudentFilter] = useState("");
@@ -315,32 +320,36 @@ export const DashboardProvider = ({ children }) => {
   );
 
   const refreshEarlyAlerts = useCallback(() => {
-    if (!user?.isAuthenticated || user.role === "student" || !user.id) {
+    if (
+      !currentUserIsAuthenticated ||
+      currentUserRole === "student" ||
+      !currentUserId
+    ) {
       setAdminNotifications([]);
       return Promise.resolve();
     }
 
     if (
-      user.id &&
-      alertsRequestRef.current?.userId === user.id &&
+      currentUserId &&
+      alertsRequestRef.current?.userId === currentUserId &&
       alertsRequestRef.current.promise
     ) {
       return alertsRequestRef.current.promise;
     }
 
-    const requestState = { userId: user.id, promise: null };
+    const requestState = { userId: currentUserId, promise: null };
     const request = Promise.resolve().then(async () => {
       try {
         setAlertsLoading(true);
         setAlertsError("");
         const fetchedAlerts = await fetchEarlyAlerts();
-        setEarlyAlertData({ ownerId: user.id, records: fetchedAlerts });
+        setEarlyAlertData({ ownerId: currentUserId, records: fetchedAlerts });
       } catch (error) {
         console.error("Failed to load dashboard alerts:", error);
         setAlertsError(error.message || "Unable to load alerts.");
       }
 
-      if (user.role === "admin" && isBackendAuthEnabled()) {
+      if (currentUserRole === "admin" && isBackendAuthEnabled()) {
         try {
           const result = await api.getAdminAlertNotifications(false);
           setAdminNotifications(result.notifications || []);
@@ -361,11 +370,11 @@ export const DashboardProvider = ({ children }) => {
     requestState.promise = request;
     alertsRequestRef.current = requestState;
     return request;
-  }, [user?.email, user?.id, user?.isAuthenticated, user?.role]);
+  }, [currentUserId, currentUserIsAuthenticated, currentUserRole]);
 
   useEffect(() => {
     void Promise.resolve().then(refreshEarlyAlerts);
-    if (!user?.isAuthenticated || user.role === "student") {
+    if (!currentUserIsAuthenticated || currentUserRole === "student") {
       return undefined;
     }
 
@@ -389,7 +398,11 @@ export const DashboardProvider = ({ children }) => {
     return () => {
       supabase.removeChannel(subscription);
     };
-  }, [refreshEarlyAlerts, user?.isAuthenticated, user?.role]);
+  }, [
+    currentUserIsAuthenticated,
+    currentUserRole,
+    refreshEarlyAlerts,
+  ]);
 
   useEffect(() => {
     if (typeof window === "undefined") return undefined;
@@ -410,8 +423,8 @@ export const DashboardProvider = ({ children }) => {
   // Keep admin bell in sync when staff escalate from another session.
   useEffect(() => {
     if (
-      !user?.isAuthenticated ||
-      user?.role !== "admin" ||
+      !currentUserIsAuthenticated ||
+      currentUserRole !== "admin" ||
       !isBackendAuthEnabled()
     ) {
       return undefined;
@@ -422,10 +435,8 @@ export const DashboardProvider = ({ children }) => {
     }, 12000);
 
     return () => clearInterval(intervalId);
-  }, [refreshAdminNotifications, user?.isAuthenticated, user?.role]);
+  }, [currentUserIsAuthenticated, currentUserRole, refreshAdminNotifications]);
 
-  const currentUserId = user?.id;
-  const currentUserRole = user?.role;
   const currentUserEmail = user?.email;
   const earlyAlerts = useMemo(() => {
     if (earlyAlertData.ownerId !== currentUserId) return [];
@@ -465,18 +476,21 @@ export const DashboardProvider = ({ children }) => {
       : unreadAlerts.length;
 
   const markNotificationsAsViewed = useCallback(() => {
-    if (earlyAlerts.length > 0) {
-      setViewedAlertIds((prev) => {
-        const next = new Set(prev);
+    if (earlyAlerts.length > 0 && currentUserId) {
+      setViewedAlertIdsByUserId((previousByUserId) => {
+        const next = new Set(
+          previousByUserId[currentUserId] ||
+            loadViewedAlertIds(currentUserId),
+        );
         earlyAlerts.forEach((alert) => {
           if (alert.id) next.add(alert.id);
         });
-        saveViewedAlertIds(user?.id, next);
-        return next;
+        saveViewedAlertIds(currentUserId, next);
+        return { ...previousByUserId, [currentUserId]: next };
       });
     }
 
-    if (user?.role === "admin" && isBackendAuthEnabled()) {
+    if (currentUserRole === "admin" && isBackendAuthEnabled()) {
       void api
         .markAdminAlertNotificationsRead({ all: true })
         .then(() => refreshAdminNotifications())
@@ -484,17 +498,22 @@ export const DashboardProvider = ({ children }) => {
           console.error("Failed to mark admin notifications read:", error);
         });
     }
-  }, [earlyAlerts, refreshAdminNotifications, user?.id, user?.role]);
+  }, [currentUserId, currentUserRole, earlyAlerts, refreshAdminNotifications]);
 
   useEffect(() => {
-    if (currentPage === "alerts") {
-      markNotificationsAsViewed();
-    }
+    if (currentPage !== "alerts") return undefined;
+    let active = true;
+    void Promise.resolve().then(() => {
+      if (active) markNotificationsAsViewed();
+    });
+    return () => {
+      active = false;
+    };
   }, [currentPage, markNotificationsAsViewed]);
 
   const updateStudentGradeRecord = useCallback(
     (studentId, gradeRecords) => {
-      setStudents((prevStudents) =>
+      setDirectoryStudents((prevStudents) =>
         prevStudents.map((student) =>
           student.student_id === studentId
             ? { ...student, grade_records: gradeRecords }
@@ -502,11 +521,11 @@ export const DashboardProvider = ({ children }) => {
         ),
       );
     },
-    [setStudents],
+    [setDirectoryStudents],
   );
 
   const updateStudentInfoRecord = useCallback((studentId, infoUpdates) => {
-    setStudents((prevStudents) =>
+    setDirectoryStudents((prevStudents) =>
       prevStudents.map((student) =>
         student.student_id === studentId
           ? {
@@ -530,7 +549,7 @@ export const DashboardProvider = ({ children }) => {
 
   const updateStudentSectionAssignment = useCallback(
     (studentId, sectionId) => {
-      setStudents((prevStudents) =>
+      setDirectoryStudents((prevStudents) =>
         prevStudents.map((student) => {
           if (student.student_id !== studentId) return student;
 
@@ -545,7 +564,7 @@ export const DashboardProvider = ({ children }) => {
         }),
       );
     },
-    [setStudents, sections],
+    [setDirectoryStudents, sections],
   );
 
   const updateSectionAdviser = useCallback(
@@ -563,7 +582,7 @@ export const DashboardProvider = ({ children }) => {
 
   const updateStaffRole = useCallback(
     (staffId, newRole) => {
-      setStaffMembers((prevStaff) =>
+      setDirectoryStaffMembers((prevStaff) =>
         prevStaff.map((staff) =>
           staff.id === staffId
             ? {
@@ -577,11 +596,11 @@ export const DashboardProvider = ({ children }) => {
         ),
       );
     },
-    [setStaffMembers],
+    [setDirectoryStaffMembers],
   );
 
   const updateAdviserInfoRecord = useCallback((staffId, infoUpdates) => {
-    setStaffMembers((prevStaff) =>
+    setDirectoryStaffMembers((prevStaff) =>
       prevStaff.map((staff) =>
         staff.id === staffId
           ? {
@@ -611,7 +630,7 @@ export const DashboardProvider = ({ children }) => {
         title: role === "Adviser" ? "Academic Adviser" : "Subject Teacher",
       };
 
-      setStaffMembers((prevStaff) => [...prevStaff, newStaff]);
+      setDirectoryStaffMembers((prevStaff) => [...prevStaff, newStaff]);
 
       if (sectionId && role === "Adviser") {
         setSections((prevSections) =>
@@ -623,7 +642,7 @@ export const DashboardProvider = ({ children }) => {
         );
       }
     },
-    [setStaffMembers, setSections],
+    [setDirectoryStaffMembers, setSections],
   );
 
   const value = {

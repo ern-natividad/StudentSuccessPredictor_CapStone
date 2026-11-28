@@ -4,7 +4,7 @@ import { FiSearch, FiTrash2 } from "react-icons/fi";
 import { useAuth } from "../../../hooks/useAuth";
 import ModuleShell from "../../../components/Common/ModuleShell";
 import ConfirmModal from "../../../components/Common/ConfirmModal";
-import { useToast } from "../../../components/Common/Toast";
+import { useToast } from "../../../components/Common/useToast";
 import { downloadStyledExcel } from "../../../utils/exportStyledExcel";
 import { downloadRecommendationPdf } from "../../../utils/downloadRecommendationPdf";
 import { api, isBackendAuthEnabled } from "../../../services/api";

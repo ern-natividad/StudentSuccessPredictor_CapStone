@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useAuth } from "../../../hooks/useAuth";
 import { api, isBackendAuthEnabled, isEmptyDataError } from "../../../services/api";
-import { useToast } from "../../../components/Common/Toast";
+import { useToast } from "../../../components/Common/useToast";
 import {
   enrichGradeRecord,
   getUniqueAcademicYears,

@@ -9,7 +9,7 @@ import {
   FiX,
 } from "react-icons/fi";
 import ModuleShell from "../../../components/Common/ModuleShell";
-import { useToast } from "../../../components/Common/Toast";
+import { useToast } from "../../../components/Common/useToast";
 import styles from "../../../styles/Modules.module.css";
 import { useAdvisingContext } from "../../../hooks/useAdvisingContext";
 import { useAuth } from "../../../hooks/useAuth";

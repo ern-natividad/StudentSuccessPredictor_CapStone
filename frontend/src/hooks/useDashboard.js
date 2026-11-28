@@ -1,5 +1,5 @@
 import { useContext } from "react";
-import { DashboardContext } from "../contexts/DashboardContext";
+import { DashboardContext } from "../contexts/DashboardContextValue";
 
 export const useDashboard = () => {
   const context = useContext(DashboardContext);

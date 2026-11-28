@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import ConfirmModal from "../../../components/Common/ConfirmModal";
-import { useToast } from "../../../components/Common/Toast";
+import { useToast } from "../../../components/Common/useToast";
 import { api, isBackendAuthEnabled } from "../../../services/api";
 import dashboardStyles from "../../../styles/Dashboard.module.css";
 import styles from "../../../styles/Announcements.module.css";
@@ -84,7 +84,7 @@ const matchesDateFilter = (item, startDate, endDate) => {
 const AnnouncementsPage = () => {
   const toast = useToast();
   const [announcements, setAnnouncements] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(isBackendAuthEnabled());
   const [saving, setSaving] = useState(false);
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState(null);
@@ -96,14 +96,9 @@ const AnnouncementsPage = () => {
   const [typeFilter, setTypeFilter] = useState("all");
 
   const loadAnnouncements = useCallback(async () => {
-    if (!isBackendAuthEnabled()) {
-      setAnnouncements([]);
-      setLoading(false);
-      return;
-    }
+    if (!isBackendAuthEnabled()) return;
 
     try {
-      setLoading(true);
       const result = await api.getAnnouncements();
       setAnnouncements(result.announcements || []);
     } catch (error) {
@@ -115,7 +110,7 @@ const AnnouncementsPage = () => {
   }, [toast]);
 
   useEffect(() => {
-    loadAnnouncements();
+    void Promise.resolve().then(loadAnnouncements);
   }, [loadAnnouncements]);
 
   const filteredAnnouncements = useMemo(

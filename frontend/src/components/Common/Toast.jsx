@@ -1,16 +1,14 @@
 import {
-  createContext,
   useCallback,
-  useContext,
   useEffect,
   useMemo,
   useRef,
   useState,
 } from "react";
+import { ToastContext } from "./ToastContext";
 import { FiCheckCircle, FiAlertCircle, FiAlertTriangle, FiInfo, FiX } from "react-icons/fi";
 import styles from "../../styles/Toast.module.css";
 
-const ToastContext = createContext(null);
 const DEFAULT_DURATION = 4000;
 
 const ICONS = {
@@ -130,14 +128,6 @@ export function ToastProvider({ children }) {
       <ToastViewport toasts={toasts} onDismiss={dismiss} />
     </ToastContext.Provider>
   );
-}
-
-export function useToast() {
-  const ctx = useContext(ToastContext);
-  if (!ctx) {
-    throw new Error("useToast must be used within a ToastProvider");
-  }
-  return ctx;
 }
 
 export default ToastProvider;

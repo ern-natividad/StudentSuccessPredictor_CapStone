@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback, useMemo } from "react";
 import { useAuth } from "../../../hooks/useAuth";
-import { useToast } from "../../../components/Common/Toast";
+import { useToast } from "../../../components/Common/useToast";
 import { api } from "../../../services/api";
 import { getUserDirectory } from "../../../services/userDirectory";
 import styles from "../../../styles/Dashboard.module.css";
@@ -84,12 +84,10 @@ const AccountSettingsPage = () => {
   }, [notifyError]);
 
   useEffect(() => {
-    if (user?.role === "admin") loadManageableAccounts();
+    if (user?.role === "admin") {
+      void Promise.resolve().then(loadManageableAccounts);
+    }
   }, [user?.role, loadManageableAccounts]);
-
-  useEffect(() => {
-    setProfileProgram(user?.program || "");
-  }, [user?.program]);
 
   // Students/staff: refresh assigned program from server on page load.
   useEffect(() => {
@@ -120,9 +118,15 @@ const AccountSettingsPage = () => {
     };
   }, [user?.role, user?.isAuthenticated, updateUserFields]);
 
-  useEffect(() => {
+  const handleSearchQueryChange = (event) => {
+    setSearchQuery(event.target.value);
     setCurrentPage(1);
-  }, [searchQuery, roleFilter]);
+  };
+
+  const handleRoleFilterChange = (event) => {
+    setRoleFilter(event.target.value);
+    setCurrentPage(1);
+  };
 
   // Filter users based on Search query & Role filter
   const filteredUsers = useMemo(() => {
@@ -652,7 +656,7 @@ const AccountSettingsPage = () => {
               type="text"
               placeholder="Search name or email..."
               value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
+              onChange={handleSearchQueryChange}
               style={{
                 flex: "1 1 200px",
                 maxWidth: "320px",
@@ -665,7 +669,7 @@ const AccountSettingsPage = () => {
 
             <select
               value={roleFilter}
-              onChange={(e) => setRoleFilter(e.target.value)}
+              onChange={handleRoleFilterChange}
               style={{
                 padding: "0.5rem 0.75rem",
                 borderRadius: "4px",

@@ -37,7 +37,7 @@ export const usePrograms = ({ includeInactive = false, enabled = true } = {}) =>
   }, [enabled, includeInactive]);
 
   useEffect(() => {
-    reload();
+    void Promise.resolve().then(reload);
   }, [reload]);
 
   const programNames = useMemo(

@@ -20,7 +20,6 @@ import TermsOfService from "./pages/TermsOfService";
 import PrivacyPolicy from "./pages/PrivacyPolicy";
 import CurriculumManager from "./features/admin/pages/CurriculumManager";
 import CurriculumViewer from "./features/student/pages/CurriculumViewer";
-import AccountSettingsPage from "./features/common/pages/AccountSettingsPage";
 import ProfilePage from "./features/common/pages/ProfilePage";
 
 function App() {

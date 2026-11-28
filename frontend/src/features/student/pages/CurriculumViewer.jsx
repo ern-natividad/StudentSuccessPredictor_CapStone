@@ -1,6 +1,6 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import ModuleShell from "../../../components/Common/ModuleShell";
-import { useToast } from "../../../components/Common/Toast";
+import { useToast } from "../../../components/Common/useToast";
 import { usePrograms } from "../../../hooks/usePrograms";
 import { supabase } from "../../../lib/supabaseClient";
 import { getPublishedCurricula } from "../../../services/curriculumService";
@@ -39,9 +39,8 @@ const CurriculumViewer = () => {
     () => new Set(),
   );
 
-  const loadCurricula = async () => {
+  const loadCurricula = useCallback(async () => {
     try {
-      setLoading(true);
       setPublished(await getPublishedCurricula());
     } catch (err) {
       console.error("Failed to load curricula:", err);
@@ -49,10 +48,10 @@ const CurriculumViewer = () => {
     } finally {
       setLoading(false);
     }
-  };
+  }, [toast]);
 
   useEffect(() => {
-    loadCurricula();
+    void Promise.resolve().then(loadCurricula);
 
     // Reflect Curriculum Manager (admin) changes live, without a manual refresh.
     const subscription = supabase
@@ -69,7 +68,7 @@ const CurriculumViewer = () => {
     return () => {
       supabase.removeChannel(subscription);
     };
-  }, []);
+  }, [loadCurricula]);
 
   const programOptions = [
     ...new Map(

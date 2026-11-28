@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import styles from "../../../styles/Dashboard.module.css";
 import commonStyles from "../../../styles/Common.module.css";
 
@@ -33,8 +33,6 @@ const initialForm = {
   remarks: "",
   evaluator: "",
 };
-
-const ratingOptions = [1, 2, 3, 4, 5];
 
 const ScreeningPage = () => {
   const [formData, setFormData] = useState(initialForm);

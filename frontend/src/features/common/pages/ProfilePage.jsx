@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useAuth } from "../../../hooks/useAuth";
-import { useToast } from "../../../components/Common/Toast";
+import { useToast } from "../../../components/Common/useToast";
 import { api, isBackendAuthEnabled } from "../../../services/api";
 import { generateInitials } from "../../../utils/authUtils";
 import styles from "../../../styles/Dashboard.module.css";

@@ -1,8 +1,8 @@
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useDashboard } from "../../../hooks/useDashboard";
 import { useListPagination } from "../../../hooks/useListPagination";
 import { useRoleScopedStudents } from "../../../hooks/useRoleScopedStudents";
-import { useToast } from "../../../components/Common/Toast";
+import { useToast } from "../../../components/Common/useToast";
 import ListPagination from "../../../components/Common/ListPagination";
 import { useEarlyAlerts } from "../hooks/useEarlyAlerts";
 import { api, isBackendAuthEnabled } from "../../../services/api";
@@ -49,7 +49,9 @@ const AlertsList = () => {
 
   const { alerts, loading, error, refetch } = useEarlyAlerts();
   const [interventions, setInterventions] = useState([]);
-  const [interventionsLoading, setInterventionsLoading] = useState(false);
+  const [interventionsLoading, setInterventionsLoading] = useState(
+    isBackendAuthEnabled(),
+  );
   const [busyId, setBusyId] = useState("");
   const [progressDrafts, setProgressDrafts] = useState({});
   const [riskLevel, setRiskLevel] = useState("");
@@ -57,12 +59,10 @@ const AlertsList = () => {
 
   const loadInterventions = useCallback(async () => {
     if (!isBackendAuthEnabled()) {
-      setInterventions([]);
       return;
     }
 
     try {
-      setInterventionsLoading(true);
       const result = await api.getAlertInterventions(true);
       setInterventions(result.interventions || []);
     } catch (requestError) {
@@ -74,7 +74,7 @@ const AlertsList = () => {
   }, [toast]);
 
   useEffect(() => {
-    loadInterventions();
+    void Promise.resolve().then(loadInterventions);
   }, [loadInterventions]);
 
   useEffect(() => {

@@ -2,7 +2,7 @@ import { useState } from "react";
 import axios from "axios";
 import styles from "../../styles/Modules.module.css";
 import { useAuth } from "../../../hooks/useAuth";
-import { useToast } from "../Common/Toast";
+import { useToast } from "../Common/useToast";
 
 const MfaSetup = ({ twoFactorEnabled, onChanged }) => {
   const { updateUserFields } = useAuth(); // 💡 Added: Pull the field updater from AuthContext

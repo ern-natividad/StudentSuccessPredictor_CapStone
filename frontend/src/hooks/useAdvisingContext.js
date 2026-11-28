@@ -51,21 +51,19 @@ export const useAdvisingContext = () => {
 
   const activeStudent = useMemo(() => {
     if (role === "student") return selfStudent;
+    const effectiveSelectedStudentUserId =
+      selectedStudentUserId || accessibleStudents[0]?.user_id;
 
     return (
       accessibleStudents.find(
-        (student) => student.user_id === selectedStudentUserId,
+        (student) => student.user_id === effectiveSelectedStudentUserId,
       ) ||
       accessibleStudents[0] ||
       null
     );
   }, [role, selfStudent, accessibleStudents, selectedStudentUserId]);
-
-  useEffect(() => {
-    if (role !== "student" && accessibleStudents.length > 0 && !selectedStudentUserId) {
-      setSelectedStudentUserId(accessibleStudents[0].user_id);
-    }
-  }, [role, accessibleStudents, selectedStudentUserId]);
+  const effectiveSelectedStudentUserId =
+    selectedStudentUserId || accessibleStudents[0]?.user_id || "";
 
   const loadSnapshot = useCallback(async () => {
     if (!isBackendAuthEnabled() || !user?.isAuthenticated) {
@@ -132,7 +130,7 @@ export const useAdvisingContext = () => {
   }, [role, user, activeStudent]);
 
   useEffect(() => {
-    loadSnapshot();
+    void Promise.resolve().then(loadSnapshot);
   }, [loadSnapshot]);
 
   const welcomeMessage = useMemo(
@@ -147,7 +145,7 @@ export const useAdvisingContext = () => {
     error,
     welcomeMessage,
     accessibleStudents,
-    selectedStudentUserId,
+    selectedStudentUserId: effectiveSelectedStudentUserId,
     setSelectedStudentUserId,
     reloadSnapshot: loadSnapshot,
   };

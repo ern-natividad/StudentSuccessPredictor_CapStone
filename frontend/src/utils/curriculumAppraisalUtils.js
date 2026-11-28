@@ -297,7 +297,7 @@ export const downloadCurriculumAppraisal = (curriculum = {}) => {
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
   const safeName = `${title}-${academicYear || "curriculum"}`
-    .replace(/[^\w\-]+/g, "-")
+    .replace(/[^\w-]+/g, "-")
     .replace(/-+/g, "-")
     .replace(/^-|-$/g, "");
   link.href = url;
