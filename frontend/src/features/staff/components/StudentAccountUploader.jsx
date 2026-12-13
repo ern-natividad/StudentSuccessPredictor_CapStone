@@ -8,6 +8,7 @@ import {
   FiX,
 } from "react-icons/fi";
 import { api } from "../../../services/api";
+import { downloadImportTemplate } from "../../../utils/downloadImportTemplate";
 import { useToast } from "../../../components/Common/useToast";
 import styles from "../../../styles/Dashboard.module.css";
 import commonStyles from "../../../styles/Common.module.css";
@@ -96,6 +97,90 @@ const StudentAccountUploader = ({ onImported }) => {
     toast.info("Student account import cancelled.");
   };
 
+  const downloadTemplate = async () => {
+    try {
+      await downloadImportTemplate({
+        fileName: "student-account-import-template.xlsx",
+        sheetName: "Students",
+        title: "Student Account Import Template",
+        description:
+          "Enter one student per row on the Students sheet. Keep the column headers in row 1 unchanged.",
+        instructions: [
+          "Fill in the student details under the matching column headers. Do not add a title row above the headers.",
+          "Do not include passwords. Student accounts are set up through the system after the file is validated.",
+          "Replace the example values with real student data before uploading. Leave unused cells blank.",
+        ],
+        columns: [
+          {
+            header: "student_id",
+            width: 22,
+            requirement: "Required",
+            description: "The student's unique student ID.",
+            example: "STU-2023-001",
+          },
+          {
+            header: "first_name",
+            width: 22,
+            requirement: "Required",
+            description: "The student's first name.",
+            example: "Sample",
+          },
+          {
+            header: "last_name",
+            width: 24,
+            requirement: "Required",
+            description: "The student's last name.",
+            example: "Student One",
+          },
+          {
+            header: "email",
+            width: 36,
+            requirement: "Required",
+            description: "An email address for the student.",
+            example: "student001@your-school.edu",
+          },
+          {
+            header: "department",
+            width: 28,
+            requirement: "Required",
+            description: "The student's department.",
+            example: "Engineering",
+          },
+          {
+            header: "program",
+            width: 42,
+            requirement: "Required",
+            description: "The student's academic program.",
+            example: "BS Agricultural and Biosystems Engineering",
+          },
+          {
+            header: "section",
+            width: 20,
+            requirement: "Required",
+            description: "The student's section.",
+            example: "DEMO-1A",
+          },
+          {
+            header: "year_level",
+            width: 20,
+            requirement: "Required",
+            description: "The student's current year level.",
+            example: "4th Year",
+          },
+          {
+            header: "school_year",
+            width: 22,
+            requirement: "Required",
+            description: "The applicable academic school year.",
+            example: "2025-2026",
+          },
+        ],
+      });
+    } catch (requestError) {
+      toast.error(requestError.message || "Unable to download the account template.");
+    }
+  };
+
   const processFile = async (file) => {
     if (!file) return;
     if (!/\.(xlsx|csv)$/i.test(file.name)) {
@@ -169,7 +254,7 @@ const StudentAccountUploader = ({ onImported }) => {
           <div className={styles.contentCardEyebrow}>Account setup</div>
           <div className={styles.contentCardTitle}>Import student accounts</div>
           <p className={styles.gradeImportDescription}>
-            Import the eight student profile columns. Test-only .test emails
+            Import the nine required student profile columns. Test-only .test emails
             cannot receive messages or sign in. Leave passwords out of the file.
           </p>
         </div>
@@ -190,24 +275,7 @@ const StudentAccountUploader = ({ onImported }) => {
         <button
           type="button"
           className={styles.gradeImportTemplateButton}
-          onClick={() => {
-            const sheet = XLSX.utils.json_to_sheet([
-              {
-                student_id: "STU-2023-001",
-                first_name: "Sample",
-                last_name: "Student One",
-                email: "student001@hawkpredict-demo.test",
-                department: "Engineering",
-                program: "BS Agricultural and Biosystems Engineering",
-                section: "DEMO-1A",
-                year_level: "4th Year",
-                school_year: "2025-2026",
-              },
-            ]);
-            const workbook = XLSX.utils.book_new();
-            XLSX.utils.book_append_sheet(workbook, sheet, "Students");
-            XLSX.writeFile(workbook, "student-account-import-template.xlsx");
-          }}
+          onClick={downloadTemplate}
           disabled={busy}
         >
           Download template

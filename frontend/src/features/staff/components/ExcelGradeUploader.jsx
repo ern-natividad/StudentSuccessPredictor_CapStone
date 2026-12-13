@@ -15,6 +15,7 @@ import { useToast } from "../../../components/Common/useToast";
 import { normalizeSemesterCode } from "../../../utils/gradeSemesterUtils";
 import { findCourseMatches } from "../../../utils/courseImportUtils";
 import { normalizeGradeValue, remarksFromGrade } from "../../../utils/gradeValueUtils";
+import { downloadImportTemplate } from "../../../utils/downloadImportTemplate";
 import styles from "../../../styles/Dashboard.module.css";
 
 const HEADER_ALIASES = {
@@ -435,14 +436,54 @@ const ExcelGradeUploader = () => {
     toast.info("Grade import cancelled.");
   };
 
-  const downloadTemplate = () => {
-    const worksheet = XLSX.utils.aoa_to_sheet([
-      ["student_id", "cohort_start_year", "ENG101", "MATH101"],
-      ["STU-2023-001", 2023, "1.75", "2.00"],
-    ]);
-    const workbook = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(workbook, worksheet, "Grades");
-    XLSX.writeFile(workbook, "grade-import-template.xlsx");
+  const downloadTemplate = async () => {
+    try {
+      await downloadImportTemplate({
+        fileName: "grade-import-template.xlsx",
+        sheetName: "Grades",
+        title: "Student Grade Import Template",
+        description:
+          "Enter one student per row on the Grades sheet. Keep the column headers in row 1 unchanged.",
+        instructions: [
+          "Enter grades only under the matching course-code columns. Replace the sample course codes in the header with the codes from your published curriculum.",
+          "Use student_id to identify each student. cohort_start_year is optional and should be a four-digit year.",
+          "Leave unused cells blank. Do not add a title row above the headers or include sample student records.",
+        ],
+        columns: [
+          {
+            header: "student_id",
+            width: 22,
+            requirement: "Required",
+            description: "The student's existing student ID.",
+            example: "STU-2023-001",
+          },
+          {
+            header: "cohort_start_year",
+            width: 22,
+            format: "0",
+            requirement: "Optional",
+            description: "The year the student started their cohort.",
+            example: "2023",
+          },
+          {
+            header: "ENG101",
+            width: 18,
+            requirement: "As applicable",
+            description: "Grade for the course identified by this column header.",
+            example: "1.75",
+          },
+          {
+            header: "MATH101",
+            width: 18,
+            requirement: "As applicable",
+            description: "Grade for the course identified by this column header.",
+            example: "2.00",
+          },
+        ],
+      });
+    } catch (error) {
+      toast.error(error.message || "Unable to download the grade template.");
+    }
   };
 
   const processFile = async (file) => {
