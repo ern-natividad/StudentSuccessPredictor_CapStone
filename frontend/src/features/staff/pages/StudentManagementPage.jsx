@@ -1,11 +1,14 @@
-import { useEffect, useMemo, useState, Fragment } from "react";
+import { useEffect, useMemo, useRef, useState, Fragment } from "react";
 import { useAuth } from "../../../hooks/useAuth";
 import { useDashboard } from "../../../hooks/useDashboard";
 import { useListPagination } from "../../../hooks/useListPagination";
 import { useToast } from "../../../components/Common/useToast";
 import ListPagination from "../../../components/Common/ListPagination";
 import { usePrograms } from "../../../hooks/usePrograms";
-import { api } from "../../../services/api";
+import {
+  api,
+  getDashboardDataInvalidatedEvent,
+} from "../../../services/api";
 import { getPublishedCurricula } from "../../../services/curriculumService";
 import { upsertStudentInfo } from "../../../services/studentInfoService";
 import { AUTH_ROLES } from "../../../utils/constants";
@@ -52,6 +55,7 @@ import StudentAccountUploader from "../components/StudentAccountUploader";
 
 const YEAR_LEVEL_OPTIONS = AUTH_ROLES.student.groupOptions;
 const RISK_LEVEL_OPTIONS = ["Low", "Medium", "High", "Critical"];
+const RISK_DATA_BATCH_SIZE = 100;
 const REMARKS_OPTIONS = ["Pass", "Fail", "INC", "AW", "UW"];
 
 const normalizeRiskLevel = (value) =>
@@ -256,6 +260,11 @@ const StudentManagementPage = () => {
     riskLevel: "",
   });
   const [predictionsByUserId, setPredictionsByUserId] = useState({});
+  const [riskDataLoading, setRiskDataLoading] = useState(false);
+  const [riskDataResolvedCount, setRiskDataResolvedCount] = useState(0);
+  const [riskDataError, setRiskDataError] = useState("");
+  const [riskDataRefreshVersion, setRiskDataRefreshVersion] = useState(0);
+  const loadedRiskDataUserIds = useRef(new Set());
   const [predictionStudent, setPredictionStudent] = useState(null);
   const [predictionStatus, setPredictionStatus] = useState("idle");
   const [predictionMessage, setPredictionMessage] = useState("");
@@ -558,7 +567,7 @@ const StudentManagementPage = () => {
     };
   }, [studentTableRows]);
 
-  const filteredStudentRows = useMemo(() => {
+  const studentFilterCandidateRows = useMemo(() => {
     const searchTerm = studentSearch.trim().toLowerCase();
 
     return studentTableRows
@@ -576,15 +585,30 @@ const StudentManagementPage = () => {
           (!studentFilters.program || program === studentFilters.program) &&
           (!studentFilters.section ||
             student.sectionName === studentFilters.section) &&
-          (!studentFilters.riskLevel ||
-            student.risk_level === studentFilters.riskLevel) &&
           (!searchTerm ||
             [student.full_name, student.student_id]
               .some((value) => String(value || "").toLowerCase().includes(searchTerm)))
         );
-      })
-      .map((student, index) => ({ ...student, rowIndex: index + 1 }));
-  }, [studentFilters, studentSearch, studentTableRows]);
+      });
+  }, [
+    studentFilters.program,
+    studentFilters.section,
+    studentFilters.yearLevel,
+    studentSearch,
+    studentTableRows,
+  ]);
+
+  const filteredStudentRows = useMemo(
+    () =>
+      studentFilterCandidateRows
+        .filter(
+          (student) =>
+            !studentFilters.riskLevel ||
+            student.risk_level === studentFilters.riskLevel,
+        )
+        .map((student, index) => ({ ...student, rowIndex: index + 1 })),
+    [studentFilterCandidateRows, studentFilters.riskLevel],
+  );
 
   const {
     currentPage,
@@ -597,6 +621,134 @@ const StudentManagementPage = () => {
     pageSize: 10,
     resetKey: `${studentSearch}|${studentFilters.yearLevel}|${studentFilters.program}|${studentFilters.section}|${studentFilters.riskLevel}|${displayStudentList.length}`,
   });
+
+  const directoryRiskUserIds = useMemo(
+    () => [...new Set(displayStudentList.map((student) => student.user_id).filter(Boolean))],
+    [displayStudentList],
+  );
+  const prioritizedRiskUserIds = useMemo(
+    () =>
+      studentFilters.riskLevel
+        ? studentFilterCandidateRows.map((student) => student.user_id).filter(Boolean)
+        : paginatedStudentRows.map((student) => student.user_id).filter(Boolean),
+    [
+      paginatedStudentRows,
+      studentFilterCandidateRows,
+      studentFilters.riskLevel,
+    ],
+  );
+  const directoryRiskUserIdsRef = useRef(directoryRiskUserIds);
+  const prioritizedRiskUserIdsRef = useRef(prioritizedRiskUserIds);
+  const directoryRiskUserIdsKey = directoryRiskUserIds.join("|");
+  const prioritizedRiskUserIdsKey = prioritizedRiskUserIds.join("|");
+
+  useEffect(() => {
+    directoryRiskUserIdsRef.current = directoryRiskUserIds;
+    prioritizedRiskUserIdsRef.current = prioritizedRiskUserIds;
+  }, [directoryRiskUserIds, prioritizedRiskUserIds]);
+
+  useEffect(() => {
+    const handleDashboardDataInvalidated = () => {
+      loadedRiskDataUserIds.current.clear();
+      setPredictionsByUserId({});
+      setRiskDataResolvedCount(0);
+      setRiskDataError("");
+      setRiskDataRefreshVersion((version) => version + 1);
+    };
+
+    window.addEventListener(
+      getDashboardDataInvalidatedEvent(),
+      handleDashboardDataInvalidated,
+    );
+    return () =>
+      window.removeEventListener(
+        getDashboardDataInvalidatedEvent(),
+        handleDashboardDataInvalidated,
+      );
+  }, []);
+
+  useEffect(() => {
+    let isCurrentRequest = true;
+    const directoryIds = directoryRiskUserIdsRef.current;
+    const prioritizedIds = prioritizedRiskUserIdsRef.current.filter(
+      (userId) => directoryIds.includes(userId),
+    );
+    const loadOrder = [
+      ...new Set([...prioritizedIds, ...directoryIds]),
+    ];
+    const missingIds = loadOrder.filter(
+      (userId) => !loadedRiskDataUserIds.current.has(userId),
+    );
+    setRiskDataResolvedCount(
+      directoryIds.filter((userId) =>
+        loadedRiskDataUserIds.current.has(userId),
+      ).length,
+    );
+    if (missingIds.length === 0) {
+      setRiskDataLoading(false);
+      setRiskDataError("");
+      return () => {
+        isCurrentRequest = false;
+      };
+    }
+
+    setRiskDataLoading(true);
+    setRiskDataError("");
+
+    const loadRiskData = async () => {
+      for (
+        let offset = 0;
+        offset < missingIds.length;
+        offset += RISK_DATA_BATCH_SIZE
+      ) {
+        const batch = missingIds.slice(offset, offset + RISK_DATA_BATCH_SIZE);
+        const result = await api.getStudentPredictions(batch);
+        if (!isCurrentRequest) return;
+        if (!result || !Array.isArray(result.predictions)) {
+          throw new Error("The risk data response was invalid.");
+        }
+
+        const predictionsById = new Map(
+          result.predictions.map((item) => [item.user_id, item.prediction || null]),
+        );
+        const missingResults = batch.filter(
+          (userId) => !predictionsById.has(userId),
+        );
+        if (missingResults.length > 0) {
+          throw new Error("The risk data response was incomplete.");
+        }
+
+        batch.forEach((userId) => loadedRiskDataUserIds.current.add(userId));
+        setPredictionsByUserId((current) => ({
+          ...current,
+          ...Object.fromEntries(
+            batch.map((userId) => [userId, predictionsById.get(userId)]),
+          ),
+        }));
+        setRiskDataResolvedCount(
+          directoryIds.filter((userId) =>
+            loadedRiskDataUserIds.current.has(userId),
+          ).length,
+        );
+      }
+
+      if (isCurrentRequest) setRiskDataLoading(false);
+    };
+
+    loadRiskData().catch((error) => {
+      if (!isCurrentRequest) return;
+      setRiskDataLoading(false);
+      setRiskDataError(error.message || "Unable to load current student risk data.");
+    });
+
+    return () => {
+      isCurrentRequest = false;
+    };
+  }, [
+    directoryRiskUserIdsKey,
+    prioritizedRiskUserIdsKey,
+    riskDataRefreshVersion,
+  ]);
 
   const handleStudentExport = async () => {
     if (filteredStudentRows.length === 0) {
@@ -1485,10 +1637,29 @@ const StudentManagementPage = () => {
           <div className={styles.riskOverviewHeader}>
             <div>
               <div className={styles.riskOverviewTitle}>Risk overview</div>
-              <div className={styles.riskOverviewHint}>
-                Select a level to filter the directory
+              <div
+                className={styles.riskOverviewHint}
+                role="status"
+                aria-live="polite"
+              >
+                {riskDataError
+                  ? `${riskDataError} (${riskDataResolvedCount} of ${directoryRiskUserIds.length} students checked).`
+                  : riskDataLoading
+                    ? `Loading the current view first: ${riskDataResolvedCount} of ${directoryRiskUserIds.length} students checked.`
+                    : "Select a level to filter the directory"}
               </div>
             </div>
+            {riskDataError && (
+              <button
+                type="button"
+                className={styles.studentDirectoryClearButton}
+                onClick={() =>
+                  setRiskDataRefreshVersion((version) => version + 1)
+                }
+              >
+                Retry
+              </button>
+            )}
           </div>
           <div className={styles.riskOverviewGrid}>
             {RISK_LEVEL_OPTIONS.map((riskLevel) => {
@@ -1517,10 +1688,18 @@ const StudentManagementPage = () => {
                     {riskLevel} risk
                   </span>
                   <span className={styles.riskOverviewCardCount}>
-                    {riskLevelCounts[riskLevel]}
+                    {riskDataLoading || riskDataError
+                      ? "—"
+                      : riskLevelCounts[riskLevel]}
                   </span>
                   <span className={styles.riskOverviewCardCaption}>
-                    {riskLevelCounts[riskLevel] === 1 ? "student" : "students"}
+                    {riskDataLoading
+                      ? `${riskDataResolvedCount}/${directoryRiskUserIds.length} loaded`
+                      : riskDataError
+                        ? "unavailable"
+                        : riskLevelCounts[riskLevel] === 1
+                          ? "student"
+                          : "students"}
                   </span>
                 </button>
               );
