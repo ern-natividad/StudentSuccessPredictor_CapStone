@@ -506,6 +506,7 @@ export const api = {
       throw new Error(errorMsg);
     }
 
+    invalidateStudentPredictionCache();
     return data;
   },
 };

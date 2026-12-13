@@ -3,6 +3,7 @@ import { useAuth } from "../../../hooks/useAuth";
 import { useDashboard } from "../../../hooks/useDashboard";
 import { useListPagination } from "../../../hooks/useListPagination";
 import { useToast } from "../../../components/Common/useToast";
+import ConfirmModal from "../../../components/Common/ConfirmModal";
 import ListPagination from "../../../components/Common/ListPagination";
 import { usePrograms } from "../../../hooks/usePrograms";
 import {
@@ -231,6 +232,9 @@ const StudentManagementPage = () => {
   } = useDashboard();
 
   const isAdmin = user?.role === "admin";
+  const [deletedStudentUserIds, setDeletedStudentUserIds] = useState(
+    () => new Set(),
+  );
 
   const loggedInStaff = useMemo(() => {
     if (!user || user.role !== "staff") return null;
@@ -245,11 +249,26 @@ const StudentManagementPage = () => {
   }, [staffMembers, user]);
 
   const displayStudentList = useMemo(() => {
+    let scopedStudents;
     // Admins see every student, with or without a section assignment.
-    if (isAdmin) return students;
-    if (!loggedInStaff) return [];
-    return getStudentsForStaff(loggedInStaff.id);
-  }, [getStudentsForStaff, isAdmin, loggedInStaff, students]);
+    if (isAdmin) {
+      scopedStudents = students;
+    } else if (loggedInStaff) {
+      scopedStudents = getStudentsForStaff(loggedInStaff.id);
+    } else {
+      scopedStudents = [];
+    }
+
+    return scopedStudents.filter(
+      (student) => !deletedStudentUserIds.has(student.user_id),
+    );
+  }, [
+    deletedStudentUserIds,
+    getStudentsForStaff,
+    isAdmin,
+    loggedInStaff,
+    students,
+  ]);
 
   const [selectedStudentId, setSelectedStudentId] = useState("");
   const [studentSearch, setStudentSearch] = useState("");
@@ -282,6 +301,8 @@ const StudentManagementPage = () => {
   const [editGradeForm, setEditGradeForm] = useState(createEmptyGradeForm);
   const [editingGradeRecord, setEditingGradeRecord] = useState(null);
   const [deletingGradeRecord, setDeletingGradeRecord] = useState(null);
+  const [studentToDelete, setStudentToDelete] = useState(null);
+  const [isDeletingStudent, setIsDeletingStudent] = useState(false);
   const [selectedGradeIds, setSelectedGradeIds] = useState(new Set());
   const [studentInfoForm, setStudentInfoForm] = useState(
     createEmptyStudentInfoForm,
@@ -964,6 +985,31 @@ const StudentManagementPage = () => {
 
   const closeEditStudentModal = () => {
     setIsEditStudentModalOpen(false);
+  };
+
+  const handleDeleteStudent = async () => {
+    if (!studentToDelete?.user_id || isDeletingStudent) return;
+
+    setIsDeletingStudent(true);
+    try {
+      const result = await api.deleteAccount(studentToDelete.user_id);
+      setDeletedStudentUserIds((currentIds) =>
+        new Set([...currentIds, studentToDelete.user_id]),
+      );
+      setSelectedStudentId((currentId) =>
+        currentId === studentToDelete.student_id ? "" : currentId,
+      );
+      setStudentToDelete(null);
+      refreshStudentDirectory();
+      toast.success(
+        result?.message ||
+          `${studentToDelete.full_name || "Student"} deleted successfully.`,
+      );
+    } catch (error) {
+      toast.error(error.message || "Unable to delete the student account.");
+    } finally {
+      setIsDeletingStudent(false);
+    }
   };
 
   const handleStudentInfoChange = (field, value) => {
@@ -1829,6 +1875,21 @@ const StudentManagementPage = () => {
                         >
                           <i className="fas fa-wand-magic-sparkles" aria-hidden="true" />
                         </button>
+                        {isAdmin && (
+                          <button
+                            type="button"
+                            onClick={(event) => {
+                              event.stopPropagation();
+                              setStudentToDelete(row);
+                            }}
+                            className={styles.tableActionButton}
+                            aria-label={`Delete student ${row.full_name}`}
+                            title="Delete student"
+                            style={{ color: "#ef4444" }}
+                          >
+                            <i className="fas fa-trash-can" aria-hidden="true" />
+                          </button>
+                        )}
                       </div>
                     </td>
                   </tr>
@@ -3824,6 +3885,17 @@ const StudentManagementPage = () => {
           </div>
         </div>
       ) : null}
+      <ConfirmModal
+        open={Boolean(studentToDelete)}
+        title="Delete student account?"
+        description={`This permanently deletes ${studentToDelete?.full_name || "this student"} from the student directory and database. This action cannot be undone.`}
+        confirmText={isDeletingStudent ? "Deleting…" : "Delete student"}
+        cancelText="Cancel"
+        onCancel={() => {
+          if (!isDeletingStudent) setStudentToDelete(null);
+        }}
+        onConfirm={handleDeleteStudent}
+      />
     </div>
   );
 };
