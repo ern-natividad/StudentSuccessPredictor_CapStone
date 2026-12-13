@@ -169,33 +169,42 @@ const enrichForecastRows = async (rows) => {
   const userIds = [
     ...new Set((infoRows || []).map((row) => row.user_id).filter(Boolean)),
   ];
-  const resolvedStudentIds = await getResolvedStudentUserIds(userIds);
 
   let usersById = new Map();
   if (userIds.length > 0) {
     const { data: userRows, error: usersError } = await supabase
       .from("users")
-      .select("id, full_name, email")
-      .in("id", userIds);
+      .select("id, full_name, email, role")
+      .in("id", userIds)
+      .eq("role", "student");
 
     if (usersError) throw usersError;
     usersById = new Map((userRows || []).map((user) => [user.id, user]));
   }
 
+  const activeInfoRows = (infoRows || []).filter((row) =>
+    usersById.has(row.user_id),
+  );
+  const activeUserIds = [
+    ...new Set(activeInfoRows.map((row) => row.user_id).filter(Boolean)),
+  ];
+  const resolvedStudentIds = await getResolvedStudentUserIds(activeUserIds);
   const infoByStudentId = new Map(
-    (infoRows || []).map((row) => [row.student_id, row]),
+    activeInfoRows.map((row) => [row.student_id, row]),
   );
 
-  return (rows || []).map((row) => {
+  return (rows || []).flatMap((row) => {
     const info = infoByStudentId.get(row.student_id);
     const user = info?.user_id ? usersById.get(info.user_id) : null;
+    if (!info || !user) return [];
+
     const resolvedName =
       user?.full_name?.trim() ||
       (user?.email ? user.email.split("@")[0] : "") ||
       row.student_id ||
       "Unknown Student";
 
-    return {
+    return [{
       ...row,
       risk_level: resolvedStudentIds.has(info?.user_id)
         ? "Low"
@@ -203,7 +212,7 @@ const enrichForecastRows = async (rows) => {
       full_name: resolvedName,
       year_level: info?.year_level || "N/A",
       program: info?.program || row.program || "N/A",
-    };
+    }];
   });
 };
 
